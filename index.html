@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAP 메모장</title>
+<meta name="robots" content="noindex">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d131b);--ink:light-dark(#101820,#eaf0f7);--sub:light-dark(#56626f,#a3b1c0);--line:light-dark(#d9e0e8,#2b3746);--soft:light-dark(#eef4fb,#182331);--hot:light-dark(#1d5fc4,#17478f);--on:#fff;--mark:light-dark(#1d5fc4,#7db0ff);--link:light-dark(#1552b0,#8ab8ff);--bad:light-dark(#b3261e,#ffb4ab)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);white-space:nowrap}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.wrap{max-width:1240px;margin:auto;padding-inline:16px}
+.solid{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>
+// 저장소: 이 브라우저의 localStorage. 외부 서버로 보내는 내용은 없다.
+{
+const KEY="sap-memo-docs",subs=new Set();
+const read=()=>new Map(JSON.parse(localStorage.getItem(KEY)||"[]"));
+const snap=()=>({docs:[...read()].map(([id,d])=>({id,data:()=>d})),metadata:{fromCache:false}});
+const tell=()=>subs.forEach(f=>f(snap()));
+const write=async f=>{const m=read();f(m);try{localStorage.setItem(KEY,JSON.stringify([...m]))}catch{throw {code:"quota_exceeded"}}tell()};
+addEventListener("storage",e=>{if(e.key===KEY)tell()});
+const box={doc:id=>({set:d=>write(m=>m.set(id,d)),delete:()=>write(m=>m.delete(id))}),onSnapshot:(f,bad)=>{try{f(snap())}catch(e){bad(e);return}subs.add(f)}};
+const save=async({filename,data})=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+window.claude={use:async n=>({db:{collection:()=>box},user:{id:async()=>"me"},downloads:{save}})[n]||null};
+}
+</script>
+</head>
+<body>
+<style>
+.top{background:var(--hot);color:var(--on);position:sticky;top:0;z-index:2}
+.top .wrap{padding-block:14px 0}
+.find{display:flex;align-items:center;gap:20px}
+h1{margin:0;font:800 32px/1.05 "Sofia Sans Condensed","Malgun Gothic",sans-serif;white-space:nowrap}
+.find input{flex:1;height:46px;padding:0 16px;border:0;border-radius:6px;background:#fff;color:#101820;font-size:17px}
+.find input::placeholder{color:#5d6976}
+.top :focus-visible{outline-color:var(--on);outline-offset:-3px}
+.tabs{display:flex;align-items:end;gap:3px;overflow-x:auto;margin-top:12px}
+.tabs button{flex:none;border:0;border-radius:8px 8px 0 0;background:#00000038;padding:0 16px;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.tabs button[aria-pressed=true]{background:var(--bg);color:var(--ink);font-weight:700}
+.tabs .plus{background:none;font-size:22px;padding:0 14px}
+@media(max-width:600px){.find{gap:12px}h1{font-size:24px}.top .wrap{padding-top:10px}.tabs{margin-top:8px}.tabs button{padding:0 13px}}
+</style>
+<header class="top"><div class="wrap">
+  <div class="find"><h1>SAP 메모장</h1><input id="q" type="search" placeholder="모든 메모와 코드 검색" aria-label="검색" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <nav class="tabs" id="tabs" aria-label="노트 탭"></nav>
+</div></header>
+
+<style>
+main{padding-block:14px 40px}
+.state{margin:0;color:var(--sub);font-size:14px}
+h2{margin:26px 0 0;padding-bottom:6px;font-size:16px;border-bottom:3px solid var(--ink)}
+ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));column-gap:32px}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-block:4px 10px;border-bottom:1px solid var(--line)}
+.code{justify-self:start;max-width:100%;border:0;background:none;padding:0;text-align:left;white-space:normal;overflow-wrap:anywhere;font:800 25px/1.1 "Sofia Sans Condensed","Malgun Gothic",sans-serif}
+.code:hover{color:var(--link)}
+.act{display:flex}
+.act button{border:0;background:none;color:var(--sub);padding:0 8px;font-size:14px}
+.act .star{font-size:21px;min-width:44px}
+.act .star[aria-pressed=true]{color:var(--mark)}
+li p{grid-column:1/-1;margin:0;overflow-wrap:anywhere}
+li .n{color:var(--sub);font-size:15px;white-space:pre-wrap;margin-top:2px}
+.none{padding:48px 0;text-align:center;color:var(--sub)}
+</style>
+<style>
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.bar i{flex:1}
+.kinds{display:flex;overflow-x:auto}
+.kinds button{flex:none;border:0;background:none;border-radius:0;padding:0 12px;border-bottom:3px solid transparent;color:var(--sub)}
+.kinds button[aria-pressed=true]{color:var(--ink);font-weight:700;border-color:var(--mark)}
+.book{display:grid;grid-template-columns:270px minmax(0,1fr);gap:28px;margin-top:12px;min-height:60vh}
+#pages{display:block;border-right:1px solid var(--line);padding-right:12px}
+#pages li{display:block;padding:0;border:0}
+.pg{display:block;width:100%;min-height:56px;padding:8px 12px;border:0;text-align:left;white-space:normal;background:none}
+.pg b,.pg span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg span{color:var(--sub);font-size:14px}
+.pg:hover{background:var(--soft)}
+.pg[aria-current=true]{background:var(--soft);box-shadow:inset 0 -2px var(--mark)}
+.paper{display:flex;flex-direction:column}
+.paper input,.paper textarea{width:100%;border:0;background:none;padding:0;color:var(--ink);outline-offset:6px}
+#p-title{font-size:28px;font-weight:700;line-height:1.3}
+#p-text{flex:1 0 auto;field-sizing:content;min-height:46vh;font-size:16px;line-height:1.7;resize:none;margin-top:10px}
+.meta{margin:4px 0 0;padding-bottom:8px;border-bottom:1px solid var(--line);color:var(--sub);font-size:14px}
+.paper .bar{margin-top:14px}
+.paper select{height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 10px;max-width:200px}
+.hollow{margin:12vh auto;text-align:center;color:var(--sub)}
+.hollow div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
+#p-list{display:none}
+@media(max-width:760px){.book{grid-template-columns:minmax(0,1fr);gap:0}#pages{border:0;padding:0}.book.open #pages,.book:not(.open) .sheet{display:none}#p-list{display:block;align-self:start;margin-bottom:10px}}
+</style>
+<main class="wrap">
+  <p class="state" id="state" role="status">내 메모를 불러오는 중입니다…</p>
+  <section id="v-note" hidden>
+    <div class="bar"><button id="new" class="solid" type="button">새 메모</button><i></i><button id="tabset" type="button">탭 설정</button></div>
+    <div class="book" id="book">
+      <ul id="pages"></ul>
+      <div class="sheet">
+        <div class="paper" id="paper" hidden>
+          <button id="p-list" type="button">← 목록</button>
+          <input id="p-title" maxlength="200" placeholder="제목" aria-label="제목" autocomplete="off">
+          <p class="meta" id="p-meta"></p>
+          <textarea id="p-text" maxlength="60000" placeholder="여기에 적으면 자동으로 저장됩니다" aria-label="내용"></textarea>
+          <div class="bar"><select id="p-move" aria-label="다른 탭으로 옮기기"></select><i></i><button id="p-copy" type="button">내용 복사</button><button id="p-del" type="button">메모 삭제</button></div>
+        </div>
+        <p class="hollow" id="p-none"></p>
+      </div>
+    </div>
+  </section>
+  <section id="v-start" class="hollow" hidden>
+    <p>첫 탭을 만들어 보세요. 이름은 언제든 바꿀 수 있습니다.</p>
+    <div id="starts"></div>
+  </section>
+  <section id="v-code" hidden>
+    <div class="bar"><div class="kinds" id="kinds"></div><i></i><button id="add" class="solid" type="button">코드 추가</button></div>
+    <div id="list"></div>
+    <p class="none" id="none" hidden></p>
+  </section>
+</main>
+
+<style>
+footer{border-top:1px solid var(--line);padding-block:16px 90px;color:var(--sub);font-size:14px}
+footer div{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+footer button{color:var(--ink)}
+footer p{margin:0;max-width:70ch}
+dialog{width:min(520px,calc(100vw - 24px));border:0;border-radius:10px;padding:20px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 20px 60px #0006}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0 0 14px;border:0;padding:0;font-size:20px}
+label{display:block;margin-bottom:12px;font-size:14px;color:var(--sub)}
+label>*{display:block;width:100%;margin-top:4px;padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:16px}
+label>select,label>input{height:46px}
+textarea{resize:vertical}
+.err{margin:0 0 12px;color:var(--bad)}
+.row{display:flex;gap:8px}.row i{flex:1}
+#toast{position:fixed;inset:auto 16px 20px;margin:auto;max-width:460px;display:flex;align-items:center;gap:12px;padding:6px 16px;min-height:48px;border-radius:8px;background:var(--ink);color:var(--bg);z-index:3}
+#toast span{flex:1}#toast button{border:0;background:none;color:inherit;font-weight:700;text-decoration:underline;padding:0 4px}
+</style>
+<footer class="wrap">
+  <div>
+    <button id="save" type="button" hidden>백업 파일 받기</button>
+    <button id="load" type="button" disabled>백업 가져오기</button>
+    <button id="back" type="button" hidden></button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </div>
+  <p>SAP 코드 목록은 S/4HANA 기준 참고용입니다. 쓰는 시스템과 다르면 고쳐 쓰세요. 메모는 이 PC의 이 브라우저에만 저장되고 외부로 보내지 않습니다. 인터넷 사용 기록에서 사이트 데이터를 지우면 메모도 지워지니 백업 파일을 받아 두세요. 비밀번호와 고객사 접속 정보는 적지 마세요.</p>
+</footer>
+
+<dialog id="ed" aria-labelledby="edt"><form id="form">
+  <h2 id="edt">추가</h2>
+  <label>분류<select id="f-type"><option>T-code</option><option>테이블</option></select></label>
+  <label>이름<input id="f-name" maxlength="100" required autocomplete="off" placeholder="예: FB03, ACDOCA"></label>
+  <label>설명<input id="f-desc" maxlength="200" autocomplete="off"></label>
+  <label>메모<textarea id="f-note" rows="6" maxlength="20000"></textarea></label>
+  <p class="err" id="err" role="alert" hidden></p>
+  <div class="row"><button id="del" type="button">삭제</button><i></i><button id="no" type="button">취소</button><button id="ok" class="solid">저장</button></div>
+</form></dialog>
+<dialog id="td" aria-labelledby="tdt"><form id="tform">
+  <h2 id="tdt">새 탭</h2>
+  <label>탭 이름<input id="t-name" maxlength="30" autocomplete="off" placeholder="예: 업무, 회의, 개인"></label>
+  <div class="row" id="t-order" style="margin-bottom:14px"><button id="t-left" type="button">← 왼쪽으로</button><button id="t-right" type="button">오른쪽으로 →</button></div>
+  <p class="err" id="t-err" role="alert" hidden></p>
+  <div class="row"><button id="t-del" type="button"></button><i></i><button id="t-no" type="button">취소</button><button id="t-ok" class="solid">저장</button></div>
+</form></dialog>
+<div id="toast" role="status" hidden><span></span><button type="button">되돌리기</button></div>
+
+<script>
+{
+// 기본 목록: [분류, 묶음, [이름, 설명, 메모]...]. 고치거나 지운 내용만 개인 저장소에 따로 저장된다.
+const T="T-code",B="테이블",TYPES=[T,B],MINE="내가 추가한 코드";
+const BASE=[
+[T,"전표",["FB50","G/L 전표 입력"],["FB60","공급업체 송장 입력"],["FB70","고객 송장 입력"],["FV50","G/L 전표 임시저장(Park)"],["FB03","전표 조회"],["FB02","전표 변경"],["FB08","전표 개별 역분개"],["F.80","전표 일괄 역분개"]],
+[T,"반제·지급",["F-03","G/L 계정 반제"],["F-32","고객 반제"],["F-44","공급업체 반제"],["F.13","자동 반제"],["FBRA","반제 취소"],["F110","자동 지급 실행"],["FBZP","지급 프로그램 구성"]],
+[T,"조회",["FAGLL03H","G/L 개별항목 조회","HANA 최적화 버전. 기존은 FAGLL03"],["FBL1H","공급업체 개별항목 조회","HANA 최적화 버전. 기존은 FBL1N"],["FBL5H","고객 개별항목 조회","HANA 최적화 버전. 기존은 FBL5N"],["FAGLB03","G/L 계정 잔액 조회"],["F.01","재무제표 조회"]],
+[T,"결산",["FAGL_FCV","외화평가"],["FAGLGVTR","G/L 잔액 이월"],["OB52","전기기간 열기/닫기"],["OB08","환율 입력"]],
+[T,"마스터·자산",["BP","비즈니스 파트너 관리","S/4HANA에서는 고객·공급업체를 BP로 통합 관리"],["FS00","G/L 계정 마스터 관리"],["AS01","자산 마스터 생성"],["AW01N","자산 탐색기"],["AFAB","감가상각 전기 실행"]],
+[T,"은행·세금·연계",["FF_5","전자 은행명세서 가져오기"],["FEBAN","은행명세서 후처리"],["FTXP","세금코드 관리"],["OBYC","MM 자동 계정결정 설정"]],
+[T,"공통·개발",["SPRO","IMG 설정"],["SE16N","테이블 데이터 조회"],["SE16H","테이블 조회(집계·조인)"],["SM30","테이블/뷰 유지보수"],["SE11","ABAP 딕셔너리"],["SE38","ABAP 프로그램 편집기"],["SE93","T-code 관리"],["SM37","백그라운드 작업 조회"],["ST22","ABAP 덤프 분석"],["SU53","권한 오류 확인"]],
+[B,"전표·원장 테이블",["ACDOCA","통합 전표(Universal Journal) 개별항목","FI·CO·AA·ML 실적을 한 테이블에 저장. 원장은 RLDNR"],["ACDOCP","계획 데이터 개별항목"],["BKPF","회계전표 헤더"],["BSEG","회계전표 개별항목(입력 뷰)"],["BSIK","공급업체 미결항목","S/4HANA에서는 호환성 뷰"],["BSAK","공급업체 반제항목","S/4HANA에서는 호환성 뷰"],["BSID","고객 미결항목","S/4HANA에서는 호환성 뷰"],["BSAD","고객 반제항목","S/4HANA에서는 호환성 뷰"]],
+[B,"마스터 테이블",["SKA1","G/L 계정 마스터(계정과목표)"],["SKB1","G/L 계정 마스터(회사코드)"],["SKAT","G/L 계정 이름"],["BUT000","비즈니스 파트너 일반 정보"],["KNA1","고객 마스터(일반)"],["KNB1","고객 마스터(회사코드)"],["LFA1","공급업체 마스터(일반)"],["LFB1","공급업체 마스터(회사코드)"],["CSKS","코스트센터 마스터"],["CEPC","손익센터 마스터"]],
+[B,"자산·지급·은행 테이블",["ANLA","자산 마스터 일반"],["ANLB","자산 감가상각 조건"],["ANLZ","자산 기간별 배정(코스트센터 등)"],["REGUH","지급 프로그램 결과(헤더)"],["REGUP","지급 프로그램 처리 항목"],["T012K","거래은행 계좌"],["FEBKO","전자 은행명세서 헤더"],["FEBEP","전자 은행명세서 개별항목"]],
+[B,"설정 테이블",["T001","회사코드"],["T001B","허용 전기기간"],["T003","전표유형"],["T030","자동 계정결정"],["TCURR","환율"]]
+];
+const base=new Map();
+for(const [type,group,...rows] of BASE)for(const [name,desc,note=""] of rows){
+  const id=(type===T?"T~":"B~")+name;
+  base.set(id,{id,type,name,desc,note,fav:false,updated:0,group,base:true});
+}
+
+const $=i=>document.getElementById(i),CODE="code";
+let docs=new Map(),store=null,saver=null,ready=false,uid="",timer=0;
+let view=CODE,kind="전체",cur=null,editing=null,tabEd=null;
+const el=(t,p={},...c)=>{const n=Object.assign(document.createElement(t),p);n.append(...c);return n};
+const str=v=>typeof v==="string"?v:"",num=v=>Number.isFinite(v)?v:0;
+const newId=p=>p+"~"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+// ---------- 저장: 항목마다 문서 하나. 같은 문서는 앞 저장이 끝난 뒤 이어서 저장한다.
+const queue=new Map();
+function chain(id,job){
+  const p=(queue.get(id)||Promise.resolve()).catch(()=>{}).then(job);
+  queue.set(id,p);p.catch(()=>{}).then(()=>{if(queue.get(id)===p)queue.delete(id)});
+  return p;
+}
+const put=(id,d)=>chain(id,()=>store.doc(id).set(d));
+const drop=id=>chain(id,()=>store.doc(id).delete());
+function why(e){
+  const c=e&&e.code;
+  return c==="invalid_argument"?"저장할 권한이 없습니다. 소유자 계정으로 열어 주세요.":c==="quota_exceeded"?"저장 공간이 가득 찼습니다.":c==="resource_exhausted"?"저장이 너무 잦습니다. 잠시 뒤 다시 해 주세요.":"저장하지 못했습니다. 인터넷 연결을 확인해 주세요.";
+}
+const fail=e=>toast(why(e));
+function toast(text,undo){
+  const t=$("toast"),b=t.lastElementChild;
+  t.firstElementChild.textContent=text;b.hidden=!undo;b.onclick=undo?()=>{t.hidden=true;undo()}:null;
+  t.hidden=false;clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,undo?9000:2500);
+}
+async function clip(text,done){
+  try{await navigator.clipboard.writeText(text);toast(done)}catch{toast("복사하지 못했습니다. 글자를 길게 눌러 복사해 주세요.")}
+}
+
+// ---------- 탭과 메모
+const tabs=()=>[...docs].filter(([,d])=>d.kind==="tab").map(([id,d])=>({id,name:str(d.name)||"이름 없음",order:num(d.order)})).sort((a,b)=>a.order-b.order||(a.id<b.id?-1:1));
+const draft=new Map(); // 아직 저장되지 않은 메모: id → {title,text,tab,created,base}
+function pages(tab){
+  const out=[],ts=tabs().map(t=>t.id);
+  for(const id of new Set([...docs.keys(),...draft.keys()])){
+    const d=docs.get(id),w=draft.get(id);
+    if(!w&&(!d||d.kind!=="page"))continue;
+    const at=str((w||d).tab),p={id,tab:ts.includes(at)||!ts.length?at:ts[0],title:str((w||d).title),text:str((w||d).text),created:num((w||d).created),updated:w?w.at:num(d.updated)};
+    if(tab===undefined||p.tab===tab)out.push(p);
+  }
+  return out.sort((a,b)=>b.created-a.created);
+}
+const page=id=>pages().find(p=>p.id===id);
+const label=p=>p.title.trim()||p.text.trim().split("\n")[0].slice(0,60)||"제목 없음";
+const when=t=>new Date(t).toLocaleString("ko-KR",{year:"numeric",month:"long",day:"numeric",hour:"numeric",minute:"2-digit"});
+
+const saveTimers=new Map();
+const box=()=>"memo-draft-"+uid;
+const stash=()=>{try{draft.size?localStorage.setItem(box(),JSON.stringify([...draft])):localStorage.removeItem(box())}catch{}};
+function touch(id,change){
+  const p=page(id);if(!p)return;
+  const w=draft.get(id)||{base:num((docs.get(id)||{}).updated)};
+  draft.set(id,{...w,tab:p.tab,title:p.title,text:p.text,created:p.created,...change,at:Date.now()});
+  stash();meta();
+  clearTimeout(saveTimers.get(id));saveTimers.set(id,setTimeout(()=>flush(id),900));
+}
+function flush(id){
+  clearTimeout(saveTimers.get(id));
+  if(!draft.has(id)||!ready)return Promise.resolve();
+  return chain(id,async()=>{
+    const w=draft.get(id);if(!w)return;
+    const now=docs.get(id);
+    // 그 사이 다른 기기에서 고친 내용이 있으면 사본으로 남긴 뒤 저장한다.
+    if(now&&now.kind==="page"&&num(now.updated)>w.base&&(now.text!==w.text||now.title!==w.title)&&(str(now.text)||str(now.title))){
+      await store.doc(newId("p")).set({...now,title:(str(now.title)||"제목 없음")+" (다른 기기에서 수정한 사본)",created:num(now.created)-1});
+      toast("다른 기기에서 고친 내용은 사본으로 남겼습니다");
+    }
+    const at=w.at;
+    await store.doc(id).set({kind:"page",tab:w.tab,title:w.title,text:w.text,created:w.created,updated:at});
+    const n=draft.get(id);
+    if(n){if(n.at===at)draft.delete(id);else n.base=at}
+    const d=docs.get(id);
+    if(!d||num(d.updated)<at)docs.set(id,{kind:"page",tab:w.tab,title:w.title,text:w.text,created:w.created,updated:at});
+    stash();meta();
+  }).catch(e=>{$("p-meta").textContent="저장 안 됨. 다시 시도하는 중입니다";toast(why(e));clearTimeout(saveTimers.get(id));saveTimers.set(id,setTimeout(()=>flush(id),6000))});
+}
+const flushAll=()=>Promise.all([...draft.keys()].map(flush));
+addEventListener("pagehide",flushAll);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)flushAll()});
+
+function meta(){
+  const p=cur&&page(cur);
+  if(p)$("p-meta").textContent=when(p.created)+" 작성 · "+(draft.has(cur)?"저장 중…":"저장됨");
+}
+function sheet(){
+  const p=cur&&page(cur);
+  $("paper").hidden=!p;$("p-none").hidden=!!p;
+  $("book").classList.toggle("open",!!p);
+  if(!p){$("p-none").textContent=pages(view).length?"메모를 고르면 여기에 열립니다.":"아직 메모가 없습니다. '새 메모'를 눌러 적어 보세요.";return}
+  // 작성 중인 칸은 건드리지 않고, 다른 기기에서 바뀐 내용만 반영한다.
+  for(const [i,v] of [["p-title",p.title],["p-text",p.text]])if($(i).value!==v&&!(draft.has(cur)&&$(i).dataset.id===cur)){
+    const n=$(i),at=n.selectionStart;n.value=v;if(document.activeElement===n&&n.dataset.id===cur)n.setSelectionRange(Math.min(at,v.length),Math.min(at,v.length));
+  }
+  $("p-title").dataset.id=$("p-text").dataset.id=cur;
+  $("p-title").disabled=$("p-text").readOnly=$("p-move").disabled=$("p-del").disabled=!ready;
+  if(document.activeElement!==$("p-move"))$("p-move").replaceChildren(...tabs().map(t=>el("option",{value:t.id,textContent:t.id===p.tab?"탭: "+t.name:t.name+"(으)로 옮기기",selected:t.id===p.tab})));
+  meta();
+}
+function pageRow(p,tabName){
+  const b=el("button",{type:"button",className:"pg",ariaCurrent:String(p.id===cur)},el("b",{textContent:label(p)}),
+    el("span",{textContent:tabName||(p.title.trim()?p.text.trim().split("\n")[0]:"")||new Date(p.created).toLocaleDateString("ko-KR")}));
+  b.onclick=()=>go(p.tab,p.id);
+  return el("li",{},b);
+}
+const wide=matchMedia("(min-width:761px)");
+function go(v,id=null){
+  view=v;cur=id||(wide.matches&&v!==CODE&&(pages(v)[0]||{}).id)||null;$("q").value="";draw();keep();scrollTo(0,0);
+}
+$("p-title").oninput=()=>{touch(cur,{title:$("p-title").value});rows()};
+$("p-text").oninput=()=>{touch(cur,{text:$("p-text").value});rows()};
+$("p-title").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();$("p-text").focus()}};
+$("p-list").onclick=()=>{cur=null;draw();keep()};
+$("p-copy").onclick=()=>{const p=page(cur);clip((p.title?p.title+"\n\n":"")+p.text,"메모를 복사했습니다")};
+$("p-move").onchange=()=>{const t=$("p-move").value,n=tabs().find(x=>x.id===t);$("p-move").blur();touch(cur,{tab:t});flush(cur);view=t;draw();keep();toast(n.name+" 탭으로 옮겼습니다")};
+$("p-del").onclick=async()=>{
+  const p=page(cur);if(!p)return;
+  clearTimeout(saveTimers.get(p.id));draft.delete(p.id);stash();cur=null;
+  const old={kind:"page",tab:p.tab,title:p.title,text:p.text,created:p.created,updated:p.updated};
+  try{await drop(p.id);docs.delete(p.id);draw();toast(label(p)+" 삭제했습니다",()=>put(p.id,old).then(()=>go(p.tab,p.id)).catch(fail))}
+  catch(e){docs.set(p.id,old);draw();fail(e)}
+};
+$("new").onclick=()=>{
+  const id=newId("p"),now=Date.now();
+  draft.set(id,{tab:view,title:"",text:"",created:now,at:now,base:0});cur=id;
+  draw();flush(id);$("p-title").focus();keep();
+};
+
+// ---------- 탭 만들기·설정
+async function makeTab(name){
+  const id=newId("s"),d={kind:"tab",name,order:Math.max(0,...tabs().map(t=>t.order))+1};
+  await put(id,d);docs.set(id,d);go(id);
+}
+function openTab(id){
+  tabEd=id;const t=id&&tabs().find(x=>x.id===id),n=id?pages(id).length:0;
+  $("tdt").textContent=id?"탭 설정":"새 탭";$("t-name").value=t?t.name:"";
+  $("t-order").hidden=$("t-del").hidden=!id;$("t-del").textContent=n?`탭과 메모 ${n}개 삭제`:"탭 삭제";
+  $("t-err").hidden=true;$("t-ok").disabled=$("t-del").disabled=false;$("td").showModal();$("t-name").focus();
+}
+const tabErr=t=>{$("t-err").textContent=t;$("t-err").hidden=false};
+$("tform").onsubmit=async e=>{
+  e.preventDefault();
+  const name=$("t-name").value.trim();
+  if(!name)return tabErr("탭 이름을 적어 주세요.");
+  $("t-ok").disabled=true;
+  try{
+    if(tabEd){const d={...docs.get(tabEd),name};await put(tabEd,d);docs.set(tabEd,d);draw()}else await makeTab(name);
+    $("td").close();
+  }catch(x){tabErr(why(x))}
+  $("t-ok").disabled=false;
+};
+async function shift(by){
+  const list=tabs(),i=list.findIndex(t=>t.id===tabEd),j=i+by;
+  if(i<0||j<0||j>=list.length)return;
+  [list[i],list[j]]=[list[j],list[i]];
+  $("t-left").disabled=$("t-right").disabled=true;
+  try{for(const [k,t] of list.entries())if(t.order!==k+1){const d={...docs.get(t.id),order:k+1};await put(t.id,d);docs.set(t.id,d)}draw()}catch(e){tabErr(why(e))}
+  $("t-left").disabled=$("t-right").disabled=false;
+}
+$("t-left").onclick=()=>shift(-1);$("t-right").onclick=()=>shift(1);
+$("t-no").onclick=()=>$("td").close();
+$("t-del").onclick=async()=>{
+  const id=tabEd,name=tabs().find(t=>t.id===id).name;
+  $("t-del").disabled=true;
+  try{
+    await flushAll();
+    const old=[[id,docs.get(id)],...pages(id).map(p=>[p.id,docs.get(p.id)])].filter(x=>x[1]);
+    // 메모를 먼저 지워, 중간에 끊겨도 탭 없는 메모가 남지 않게 한다.
+    for(const [i] of old.slice().reverse()){draft.delete(i);await drop(i);docs.delete(i)}
+    stash();$("td").close();const left=tabs();go(left.length?left[0].id:CODE);
+    toast(name+" 탭을 삭제했습니다",async()=>{try{for(const [i,d] of old){await put(i,{...d});docs.set(i,d)}go(id)}catch(e){fail(e)}});
+  }catch(e){tabErr(why(e))}
+  $("t-del").disabled=false;
+};
+$("tabset").onclick=()=>openTab(view);
+$("starts").append(...["업무","회의","공부","개인"].map(n=>{const b=el("button",{type:"button",textContent:n});b.onclick=()=>makeTab(n).catch(fail);return b}));
+
+// ---------- SAP 코드
+const body=x=>{const d={type:x.type,name:x.name,desc:x.desc,note:x.note,fav:x.fav};if(x.created)d.created=x.created;return d};
+function codes(){
+  const pick=d=>({type:TYPES.includes(d.type)?d.type:T,name:str(d.name),desc:str(d.desc),note:str(d.note),fav:d.fav===true,updated:num(d.updated)});
+  const out=[...docs].filter(([id,d])=>!d.kind&&!base.has(id)&&!d.hidden&&str(d.name)).map(([id,d])=>({...pick(d),id,created:num(d.created),group:MINE})).sort((a,b)=>b.created-a.created);
+  for(const [id,b] of base){const d=docs.get(id);if(!d)out.push(b);else if(!d.hidden)out.push({...b,...pick({...d,name:str(d.name)||b.name})})}
+  return out;
+}
+function codeItem(x){
+  const c=el("button",{type:"button",className:"code",title:"눌러서 복사",textContent:x.name});
+  c.onclick=()=>clip(x.name,x.name+" 복사했습니다");
+  const e=el("button",{type:"button",textContent:"수정",ariaLabel:x.name+" 수정",disabled:!ready});
+  e.onclick=()=>openCode(x);
+  const s=el("button",{type:"button",className:"star",textContent:x.fav?"★":"☆",ariaLabel:x.name+" 즐겨찾기",ariaPressed:String(x.fav),disabled:!ready});
+  s.onclick=()=>put(x.id,{...body(x),fav:!x.fav,updated:Date.now()}).catch(fail);
+  const li=el("li",{},c,el("div",{className:"act"},e,s));
+  if(x.desc)li.append(el("p",{textContent:x.desc}));
+  if(x.note)li.append(el("p",{className:"n",textContent:x.note}));
+  return li;
+}
+const F=["f-type","f-name","f-desc","f-note"];
+function openCode(x){
+  editing=x?x.id:null;
+  $("edt").textContent=x?"코드 수정":"코드 추가";
+  [x?x.type:TYPES.includes(kind)?kind:T,x?x.name:$("q").value.trim(),x?x.desc:"",x?x.note:""].forEach((v,i)=>$(F[i]).value=v);
+  $("del").hidden=!x;$("err").hidden=true;$("ok").disabled=$("del").disabled=false;
+  $("ed").showModal();$(x?"f-note":"f-name").focus();keep();
+}
+const oops=t=>{$("err").textContent=t;$("err").hidden=false};
+$("form").onsubmit=async e=>{
+  e.preventDefault();
+  if(!ready)return oops("아직 저장소에 연결되지 않았습니다. 잠시 뒤 다시 눌러 주세요.");
+  const [type,raw,desc,note]=F.map(i=>$(i).value.trim()),name=raw.toUpperCase(),list=codes();
+  if(!name)return oops("이름을 적어 주세요.");
+  if(list.some(x=>x.id!==editing&&x.type===type&&x.name===name))return oops(name+"은(는) 이미 있습니다. 목록에서 찾아 수정해 주세요.");
+  const old=list.find(x=>x.id===editing),now=Date.now(),id=editing||newId("c");
+  const d={type,name,desc,note,fav:!!old&&old.fav,updated:now};
+  if(!base.has(id))d.created=old&&old.created||now;
+  $("ok").disabled=true;
+  try{await put(id,d);$("ed").close();toast("저장했습니다")}catch(x){oops(why(x))}
+  $("ok").disabled=false;
+};
+$("del").onclick=async()=>{
+  const id=editing,x=codes().find(i=>i.id===id),old=docs.get(id);
+  if(!x||!ready)return $("ed").close();
+  $("del").disabled=true;
+  try{
+    await(base.has(id)?put(id,{hidden:true,updated:Date.now()}):drop(id));$("ed").close();
+    toast(x.name+" 삭제했습니다",()=>(old?put(id,{...old}):drop(id)).catch(fail));
+  }catch(e){oops(why(e))}
+  $("del").disabled=false;
+};
+$("no").onclick=()=>$("ed").close();
+$("ed").onclose=()=>{editing=null;keep()};
+$("add").onclick=()=>openCode(null);
+const gone=()=>[...docs].filter(([id,d])=>base.has(id)&&d.hidden).map(x=>x[0]);
+$("back").onclick=async()=>{$("back").disabled=true;try{for(const id of gone())await drop(id);toast("기본 코드를 되돌렸습니다")}catch(e){fail(e)}$("back").disabled=false};
+
+// ---------- 화면
+const words=()=>$("q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+const hit=(text,w)=>{const t=text.toLowerCase();return w.every(k=>t.includes(k))};
+const block=(title,items,cls)=>el("section",{},el("h2",{textContent:title}),el("ul",{className:cls||""},...items));
+function rows(){$("pages").replaceChildren(...pages(view).map(p=>pageRow(p)))}
+function draw(){
+  const w=words(),list=tabs(),finding=w.length>0;
+  if(view!==CODE&&view!=="start"&&ready&&!list.some(t=>t.id===view)){view=list.length?list[0].id:CODE;cur=null}
+  const strip=[...list.map(t=>[t.id,t.name]),...(ready&&!list.length?[["start","첫 탭 만들기"]]:[]),[CODE,"SAP 코드"]].map(([id,name])=>{
+    const b=el("button",{type:"button",textContent:name,ariaPressed:String(!finding&&id===view)});
+    b.onclick=()=>go(id);return b});
+  const plus=el("button",{type:"button",className:"plus",textContent:"+",title:"새 탭",ariaLabel:"새 탭",disabled:!ready});plus.onclick=()=>openTab(null);
+  const at=$("tabs").scrollLeft;$("tabs").replaceChildren(...strip,plus);$("tabs").scrollLeft=at;
+  $("v-note").hidden=finding||view===CODE||view==="start";
+  $("v-start").hidden=finding||view!=="start";
+  $("v-code").hidden=!finding&&view!==CODE;
+  $("add").disabled=$("load").disabled=$("new").disabled=$("tabset").disabled=!ready;
+  const n=gone().length;$("back").hidden=!n||!ready;$("back").textContent=`지운 기본 코드 ${n}개 되돌리기`;
+  if(!$("v-note").hidden){rows();sheet()}
+  if($("v-code").hidden)return;
+  $("kinds").hidden=finding;
+  $("kinds").replaceChildren(...["전체","즐겨찾기",...TYPES].map(k=>{const b=el("button",{type:"button",textContent:k,ariaPressed:String(k===kind)});b.onclick=()=>{kind=k;draw();keep()};return b}));
+  let cs=codes(),out=[];
+  if(finding){
+    const f=w[0],rank=x=>{const m=x.name.toLowerCase();return m===f?0:m.startsWith(f)?1:m.includes(f)?2:3},names=new Map(list.map(t=>[t.id,t.name]));
+    const ps=pages().filter(p=>hit(p.title+" "+p.text,w));
+    cs=cs.filter(x=>hit(x.name+" "+x.desc+" "+x.note,w)).sort((a,b)=>rank(a)-rank(b)||b.fav-a.fav);
+    if(ps.length)out.push(block(`메모 ${ps.length}개`,ps.map(p=>pageRow(p,(names.get(p.tab)||"탭 없음")+" 탭"))));
+    if(cs.length)out.push(block(`SAP 코드 ${cs.length}개`,cs.map(codeItem)));
+  }else{
+    const g=new Map();
+    for(const x of cs)if(kind==="전체"||(kind==="즐겨찾기"?x.fav:x.type===kind))g.has(x.group)?g.get(x.group).push(x):g.set(x.group,[x]);
+    out=[...g].map(([k,xs])=>block(k,xs.map(codeItem)));
+  }
+  $("list").replaceChildren(...out);
+  $("none").hidden=out.length>0;
+  $("none").textContent=finding?"찾는 내용이 없습니다.":"☆를 누르면 여기에 모입니다.";
+}
+
+// ---------- 백업과 가져오기 (크롬 확장프로그램 백업 파일도 읽는다)
+$("save").onclick=async()=>{
+  const d=new Date(),day=d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0");
+  const items=codes().map(x=>({...body(x),id:x.base?`seed:${base.get(x.id).type}:${base.get(x.id).name}`:x.id,updated:x.updated}));
+  const data=JSON.stringify({app:"sap-memo",version:2,tabs:tabs(),pages:pages(),items},null,2);
+  try{await saver.save({filename:`SAP메모장_백업_${day}.json`,data});toast("백업 파일을 저장했습니다")}catch{toast("백업 파일을 저장하지 않았습니다")}
+};
+$("load").onclick=()=>$("file").click();
+$("file").onchange=async()=>{
+  const f=$("file").files[0];$("file").value="";if(!f)return;
+  let j;
+  try{j=JSON.parse(await f.text());if(Array.isArray(j))j={items:j};if(!Array.isArray(j.items))throw 0}catch{return toast("메모장 백업 파일이 아닙니다")}
+  const arr=v=>Array.isArray(v)?v.filter(x=>x&&typeof x==="object"):[],okId=v=>/^[sp]~[\w-]{1,60}$/.test(str(v));
+  let n=0;const save=async(id,d)=>{toast(`가져오는 중… ${++n}개`);await put(id,d);docs.set(id,d)};
+  $("load").disabled=true;
+  try{
+    for(const t of arr(j.tabs))if(okId(t.id)&&!docs.has(t.id))await save(t.id,{kind:"tab",name:str(t.name).slice(0,30)||"이름 없음",order:num(t.order)});
+    const notes=arr(j.pages).filter(p=>okId(p.id)),memos=arr(j.items).filter(r=>r.type==="메모"&&str(r.name));
+    const room=async()=>{let t=tabs().find(x=>x.name==="가져온 메모");if(!t){const id=newId("s");await save(id,{kind:"tab",name:"가져온 메모",order:Math.max(0,...tabs().map(x=>x.order))+1});t={id}}return t.id};
+    for(const p of notes){
+      const old=docs.get(p.id);if(old&&num(old.updated)>=num(p.updated))continue;
+      const has=docs.has(p.tab)&&docs.get(p.tab).kind==="tab";
+      await save(p.id,{kind:"page",tab:has?p.tab:await room(),title:str(p.title).slice(0,200),text:str(p.text).slice(0,60000),created:num(p.created),updated:num(p.updated)});
+    }
+    for(const m of memos){
+      const title=str(m.name).slice(0,200),text=[str(m.desc),str(m.note)].filter(Boolean).join("\n\n").slice(0,60000);
+      if(pages().some(p=>p.title===title&&p.text===text))continue;
+      const at=num(m.updated)||Date.now();await save(newId("p"),{kind:"page",tab:await room(),title,text,created:at,updated:at});
+    }
+    const list=codes();
+    for(const r of arr(j.items)){
+      if(!TYPES.includes(r.type)||!str(r.name).trim())continue;
+      const d={type:r.type,name:r.name.trim().slice(0,100),desc:str(r.desc).slice(0,200),note:str(r.note).slice(0,20000),fav:r.fav===true},at=num(r.updated);
+      const same=list.find(x=>x.type===d.type&&x.name===d.name);
+      if(same&&(same.updated>=at||(same.desc===d.desc&&same.note===d.note&&same.fav===d.fav)))continue;
+      const id=same?same.id:newId("c");if(!base.has(id))d.created=same&&same.created||at||Date.now();
+      await save(id,{...d,updated:at||Date.now()});
+    }
+    toast(n?`${n}개를 가져왔습니다`:"새로 가져올 내용이 없습니다");
+  }catch(e){fail(e)}
+  draw();
+};
+
+$("q").oninput=()=>{draw();keep()};
+document.addEventListener("keydown",e=>{if(e.key==="/"&&!document.querySelector("dialog[open]")&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();$("q").focus()}});
+$("form").addEventListener("input",()=>keep());
+addEventListener("claude:export",e=>{
+  e.detail.setRows("#pages",pages().map(p=>({탭:(tabs().find(t=>t.id===p.tab)||{}).name||"",제목:p.title,내용:p.text})));
+  e.detail.setRows("#list",codes().map(x=>({분류:x.type,이름:x.name,설명:x.desc,메모:x.note,즐겨찾기:x.fav?"★":""})));
+});
+
+// 새 버전으로 바뀌어도 보던 위치와 작성 중이던 코드 입력을 유지한다. (메모 본문은 위의 draft가 지킨다)
+const hot=window.claude&&window.claude.hot;
+let first=true;
+function keep(){
+  try{if(view!=="start")localStorage.setItem("memo-view",JSON.stringify([view,cur]))}catch{}
+  if(hot&&hot.snapshot)hot.snapshot(()=>({q:$("q").value,view,cur,kind,ed:$("ed").open?{id:editing,v:F.map(i=>$(i).value)}:null}));
+}
+function start(s){
+  s=s||{};
+  if(str(s.view)){view=s.view;cur=str(s.cur)||null;kind=str(s.kind)||kind;first=false}
+  else try{const [v,c]=JSON.parse(localStorage.getItem("memo-view"))||[];if(str(v)){view=v;cur=str(c)||null;first=false}}catch{}
+  $("q").value=str(s.q);draw();
+  if(s.ed&&Array.isArray(s.ed.v)){openCode(null);editing=str(s.ed.id)||null;$("del").hidden=!editing;s.ed.v.forEach((v,i)=>$(F[i]).value=str(v))}
+}
+hot&&hot.ready?hot.ready(start):start(hot&&hot.data);
+
+const say=t=>{$("state").textContent=t;$("state").hidden=!t};
+(async()=>{
+  const slow=setTimeout(()=>say("저장소 연결이 늦어지고 있습니다. SAP 코드 검색과 복사는 바로 쓸 수 있습니다."),10000);
+  const off=t=>{clearTimeout(slow);ready=false;if(!docs.size)view=CODE;draw();say(t||"이 브라우저가 저장을 막고 있어 SAP 코드만 보입니다. 시크릿 창이 아닌 일반 창에서 열어 주세요.")};
+  try{
+    if(!window.claude||!claude.use)return off();
+    claude.use("downloads").then(d=>{saver=d;$("save").hidden=!d},()=>{});
+    const [db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
+    uid=user&&await user.id();
+    if(!db||!uid)return off();
+    store=db.collection("data/users/"+uid);
+    store.onSnapshot(s=>{
+      docs=new Map(s.docs.map(d=>[d.id,d.data()||{}]));
+      if(!s.metadata.fromCache&&!ready){
+        ready=true;clearTimeout(slow);say("");
+        try{for(const [id,w] of JSON.parse(localStorage.getItem(box()))||[])if(/^p~/.test(id)&&!draft.has(id))draft.set(id,w)}catch{}
+        flushAll();
+        if(first){const l=tabs();view=l.length?l[0].id:"start"}
+        first=false;
+      }
+      draw();
+    },e=>off(e&&e.code==="revoked"?"저장소 연결이 끊겼습니다. 페이지를 새로 열어 주세요.":"내 메모를 불러오지 못했습니다. 페이지를 새로 열어 주세요."));
+  }catch{off()}
+})();
+}
+</script>
+</body>
+</html>
